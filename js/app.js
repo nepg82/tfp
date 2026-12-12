@@ -62,6 +62,12 @@ const DEFAULT_INCOME_CATEGORIES = ['Insurance Payments', 'Self-Pay', 'Other Inco
 
 // Insurance claims always report under this income category
 const BILLING_CATEGORY = 'Insurance Payments';
+const BILLING_PAYMENT_TYPES = [
+  'Insurance Payment',
+  'Patient Self-Pay: Cash',
+  'Patient Self-Pay: Check',
+  'Patient Self-Pay: Card'
+];
 // Income entered before income categories existed is reported under this one
 const FALLBACK_INCOME_CATEGORY = 'Other Income';
 
@@ -697,6 +703,24 @@ function refresh() {
    8. Add / edit / delete entries
    ========================================================================== */
 
+// Return distinct descriptions from prior entries of the same ledger type.
+function previousDescriptions(kind) {
+  return [...new Set(records
+    .filter(r => r.type === kind && r.description && r.description.trim())
+    .map(r => r.description.trim()))]
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function paymentTypeOptions(selected) {
+  const current = selected || BILLING_PAYMENT_TYPES[0];
+  const options = [...BILLING_PAYMENT_TYPES];
+  // Preserve older/custom descriptions when editing existing records.
+  if (!options.includes(current)) options.push(current);
+  return options.map(value =>
+    `<option value="${esc(value)}" ${value === current ? 'selected' : ''}>${esc(value)}</option>`
+  ).join('');
+}
+
 // Describes the form fields for each kind of entry.
 // Each field: { id, label, type, value, step, options (for selects) }
 function fieldsFor(kind, r = {}) {
@@ -719,7 +743,7 @@ function fieldsFor(kind, r = {}) {
       { id: 'category', label: 'Category', type: 'select', options: categoryOptions(incomeCategories, selected) },
       { id: 'payer', label: 'Payer (optional)', type: 'text', value: r.payer || '' },
       { id: 'reference', label: 'Reference # (optional)', type: 'text', value: r.reference || '' },
-      { id: 'description', label: 'Description', type: 'text', value: r.description || '' }
+      { id: 'description', label: 'Description', type: 'suggest', value: r.description || '', suggestions: previousDescriptions('income') }
     ];
   }
 
@@ -730,7 +754,7 @@ function fieldsFor(kind, r = {}) {
       { id: 'category', label: 'Category', type: 'select', options: categoryOptions(categories, r.category || '') },
       { id: 'payer', label: 'Payee (optional)', type: 'text', value: r.payer || '' },
       { id: 'reference', label: 'Reference # (optional)', type: 'text', value: r.reference || '' },
-      { id: 'description', label: 'Description (optional)', type: 'text', value: r.description || '' }
+      { id: 'description', label: 'Description (optional)', type: 'suggest', value: r.description || '', suggestions: previousDescriptions('expense') }
     ];
   }
 
@@ -748,7 +772,7 @@ function fieldsFor(kind, r = {}) {
     { id: 'paymentDate', label: 'Payment received', type: 'date', value: r.paymentDate || today() },
     { id: 'receivedAmount', label: 'Amount actually received', type: 'number', value: r.receivedAmount ?? '', step: '0.01' },
     { id: 'reference', label: 'Check / EFT # (optional)', type: 'text', value: r.reference || '' },
-    { id: 'description', label: 'Register description', type: 'text', value: r.description || '' }
+    { id: 'description', label: 'Payment type', type: 'select', options: paymentTypeOptions(r.description) }
   ];
 }
 
@@ -766,6 +790,7 @@ function syncBillingFields() {
   const pending = status.value === 'pending';
   $('row_paymentDate').hidden = pending;
   $('row_receivedAmount').hidden = pending;
+  $('row_description').hidden = pending;
 }
 
 // Fill the dialog's form for a new entry (id = null) or an existing one.
@@ -781,7 +806,9 @@ function renderEntryForm(kind, id = null, overrides = {}) {
   $('entryFields').innerHTML = fieldsFor(kind, record).map(f => {
     const control = f.type === 'select'
       ? `<select id="f_${f.id}">${f.options}</select>`
-      : `<input id="f_${f.id}" type="${f.type}" value="${esc(f.value)}" ${f.step ? `step="${f.step}"` : ''}>`;
+      : f.type === 'suggest'
+        ? `<input id="f_${f.id}" type="text" list="f_${f.id}_suggestions" value="${esc(f.value)}" autocomplete="off"><datalist id="f_${f.id}_suggestions">${f.suggestions.map(value => `<option value="${esc(value)}"></option>`).join('')}</datalist>`
+        : `<input id="f_${f.id}" type="${f.type}" value="${esc(f.value)}" ${f.step ? `step="${f.step}"` : ''}>`;
     return `<div class="field" id="row_${f.id}"><label>${f.label}${control}</label></div>`;
   }).join('');
 
