@@ -767,7 +767,7 @@ function fieldsFor(kind, r = {}) {
   return [
     { id: 'serviceDate', label: 'Service date', type: 'date', value: r.serviceDate || today() },
     { id: 'billedAmount', label: 'Amount billed (charges)', type: 'number', value: r.billedAmount ?? '', step: '0.01' },
-    { id: 'payer', label: 'Insurance payer (optional)', type: 'text', value: r.payer || '' },
+    { id: 'payer', label: 'Insurance payer (optional)', type: 'suggest', value: r.payer || '', suggestions: [...new Set(records.filter(x => x.type === 'billing' && x.payer).map(x => x.payer.trim()))].sort() },
     { id: 'status', label: 'Status', type: 'select', options: statusOptions },
     { id: 'paymentDate', label: 'Payment received', type: 'date', value: r.paymentDate || today() },
     { id: 'receivedAmount', label: 'Amount actually received', type: 'number', value: r.receivedAmount ?? '', step: '0.01' },
