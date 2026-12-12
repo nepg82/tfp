@@ -1466,6 +1466,7 @@ function showLastSync() {
 function markSynced(remoteSha) {
   localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
   if (remoteSha) localStorage.setItem(REMOTE_SHA_KEY, remoteSha);
+  if (remoteSha) latestRemoteSha = remoteSha;
   showLastSync();
   localStorage.removeItem(LOCAL_DIRTY_KEY);
   updateSyncIndicators();
