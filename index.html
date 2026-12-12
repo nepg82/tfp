@@ -39,7 +39,9 @@
         </span>
         <span class="sync-actions">
           <button id="pullBtn" class="small-btn">Pull</button>
+          <span id="remoteStatus" class="sync-alert sync-alert-remote" hidden>GitHub has newer data</span>
           <button id="pushBtn" class="small-btn">Push</button>
+          <span id="localStatus" class="sync-alert sync-alert-local" hidden>Changes need pushing</span>
         </span>
       </div>
 
@@ -324,15 +326,6 @@
       </div>
     </form>
   </dialog>
-
-  <!-- Shown when GitHub has newer data than this device (see checkForUpdates in app.js) -->
-  <div id="updateBanner" class="update-banner" role="alert" hidden>
-    <span><b>Newer data is available on GitHub.</b> Pull to bring this device up to date.</span>
-    <span class="update-actions">
-      <button id="updatePullBtn" class="primary-btn">Pull now</button>
-      <button id="updateLaterBtn">Later</button>
-    </span>
-  </div>
 
   <!-- Pop-up message -->
   <div id="toast" role="status" aria-live="polite"></div>

@@ -47,6 +47,7 @@ const STORE = 'records';
 const SETTINGS_KEY = 'tfp-ledger-settings';
 const LAST_SYNC_KEY = 'tfp-last-sync';
 const REMOTE_SHA_KEY = 'tfp-remote-sha';   // version of the GitHub file this device last synced with
+const LOCAL_DIRTY_KEY = 'tfp-local-dirty'; // local records changed since the last successful sync
 
 // Categories used to live in localStorage. They are now ordinary records so they sync.
 // These keys are only used for one-time migrations (see migrateCategories).
@@ -767,7 +768,7 @@ function fieldsFor(kind, r = {}) {
   return [
     { id: 'serviceDate', label: 'Service date', type: 'date', value: r.serviceDate || today() },
     { id: 'billedAmount', label: 'Amount billed (charges)', type: 'number', value: r.billedAmount ?? '', step: '0.01' },
-    { id: 'payer', label: 'Insurance payer (optional)', type: 'suggest', value: r.payer || '', suggestions: [...new Set(records.filter(x => x.type === 'billing' && x.payer).map(x => x.payer.trim()))].sort() },
+    { id: 'payer', label: 'Insurance payer (optional)', type: 'text', value: r.payer || '' },
     { id: 'status', label: 'Status', type: 'select', options: statusOptions },
     { id: 'paymentDate', label: 'Payment received', type: 'date', value: r.paymentDate || today() },
     { id: 'receivedAmount', label: 'Amount actually received', type: 'number', value: r.receivedAmount ?? '', step: '0.01' },
@@ -1466,7 +1467,8 @@ function markSynced(remoteSha) {
   localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
   if (remoteSha) localStorage.setItem(REMOTE_SHA_KEY, remoteSha);
   showLastSync();
-  hideUpdateBanner();
+  localStorage.removeItem(LOCAL_DIRTY_KEY);
+  updateSyncIndicators();
   setUpdateNote('');
 }
 
@@ -1539,16 +1541,14 @@ async function pull() {
 }
 
 function setSyncDirty() {
+  localStorage.setItem(LOCAL_DIRTY_KEY, '1');
   $('syncStatus').textContent = 'Unsynced local changes';
+  updateSyncIndicators();
 }
 
-/* --- Update notice: tell the user when GitHub has newer data than this device ---
-   The app never syncs by itself. It only LOOKS at GitHub (read-only) and, if the file
-   there is not the version this device last synced with, shows a banner that can't be
-   missed. Looking needs the GitHub token but not the encryption password. */
+/* --- Sync indicators: show remote and local changes beside their buttons --- */
 
-let latestRemoteSha = null;   // version of the GitHub file at the last check
-let dismissedSha = null;      // version the user chose "Later" for (this session only)
+let latestRemoteSha = null;
 let lastCheck = 0;
 let checking = false;
 
@@ -1556,16 +1556,14 @@ function setUpdateNote(text) {
   $('updateNote').textContent = text;
 }
 
-function showUpdateBanner() {
-  $('updateBanner').hidden = false;
-  document.body.classList.add('has-banner');
-  $('pullBtn').classList.add('attn');
-}
+function updateSyncIndicators() {
+  const remoteNewer = !!latestRemoteSha && latestRemoteSha !== localStorage.getItem(REMOTE_SHA_KEY);
+  const localDirty = localStorage.getItem(LOCAL_DIRTY_KEY) === '1';
 
-function hideUpdateBanner() {
-  $('updateBanner').hidden = true;
-  document.body.classList.remove('has-banner');
-  $('pullBtn').classList.remove('attn');
+  $('remoteStatus').hidden = !remoteNewer;
+  $('localStatus').hidden = !localDirty;
+  $('pullBtn').classList.toggle('attn-pull', remoteNewer);
+  $('pushBtn').classList.toggle('attn-push', localDirty);
 }
 
 // Compare the GitHub file's version with the one this device last synced with.
@@ -1589,12 +1587,12 @@ async function checkForUpdates(force = false) {
     setUpdateNote('');
     latestRemoteSha = file.sha;
 
-    if (file.sha === localStorage.getItem(REMOTE_SHA_KEY)) hideUpdateBanner();
-    else if (file.sha !== dismissedSha) showUpdateBanner();
+    updateSyncIndicators();
   } catch (e) {
     const msg = String(e.message);
     if (msg.includes('GitHub 404')) {
-      hideUpdateBanner();                              // nothing has been pushed yet
+      latestRemoteSha = null;                          // nothing has been pushed yet
+      updateSyncIndicators();
       setUpdateNote('');
     } else if (msg.includes('GitHub 401') || msg.includes('GitHub 403')) {
       setUpdateNote('Update check failed: GitHub rejected the token.');
@@ -1617,11 +1615,6 @@ function startUpdateChecks() {
     if (document.visibilityState === 'visible') checkForUpdates(true);
   }, 5 * 60 * 1000);
 }
-
-$('updateLaterBtn').onclick = () => {
-  dismissedSha = latestRemoteSha;
-  hideUpdateBanner();
-};
 
 
 /* ==========================================================================
@@ -1704,7 +1697,6 @@ async function runPull() {
 }
 
 $('pullBtn').onclick = runPull;
-$('updatePullBtn').onclick = runPull;
 
 // Save settings whenever any settings field changes
 ['ghOwner', 'ghRepo', 'ghPath', 'ghToken', 'encPassword', 'rememberToken', 'rememberPassword']
@@ -2154,6 +2146,7 @@ function generatePDF(from, to) {
 
   showLastSync();
   refresh();
+  updateSyncIndicators();
   startUpdateChecks();
 
   // Register the service worker for offline use
