@@ -223,6 +223,28 @@ th {
   border-right-color: #888;
 }
 
+.table-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.table-sort:hover {
+  text-decoration: underline;
+}
+
+.table-sort span {
+  color: #555;
+  font-size: 11px;
+}
+
 /* Titles of numeric columns are centered over their (right-aligned) values */
 th.num {
   text-align: center;

@@ -72,6 +72,8 @@ let db;                          // the open IndexedDB connection
 let records = [];                // in-memory copy of every record (including categories and tombstones)
 let editingId = null;            // id of the record being edited, or null for a new one
 let registerAscending = false;   // register sort direction (false = newest/highest first)
+let billingSortKey = 'serviceDate';
+let billingSortAscending = true;
 
 
 /* ==========================================================================
@@ -594,7 +596,36 @@ function renderBilling() {
 
   const shown = claims
     .filter(r => filter === 'all' || (filter === 'pending') === isPending(r))
-    .sort((a, b) => (a.serviceDate || '').localeCompare(b.serviceDate || ''));
+    .sort((a, b) => {
+      const value = r => {
+        switch (billingSortKey) {
+          case 'payer': return (r.payer || '').toLocaleLowerCase();
+          case 'status': return isPending(r) ? 'pending' : 'paid';
+          case 'paymentDate': return r.paymentDate || '';
+          case 'billedAmount': return Number(r.billedAmount || 0);
+          case 'receivedAmount': return Number(r.receivedAmount || 0);
+          case 'adjustment': return adjustmentOf(r);
+          default: return r.serviceDate || '';
+        }
+      };
+      const av = value(a), bv = value(b);
+      let result = typeof av === 'number' && typeof bv === 'number'
+        ? av - bv
+        : String(av).localeCompare(String(bv), undefined, { numeric: true });
+      // Keep empty dates at the bottom in either sort direction.
+      const aEmpty = av === '' || av == null;
+      const bEmpty = bv === '' || bv == null;
+      if (aEmpty && !bEmpty) return 1;
+      if (!aEmpty && bEmpty) return -1;
+      return billingSortAscending ? result : -result;
+    });
+
+  document.querySelectorAll('[data-billing-sort]').forEach(th => {
+    const indicator = th.querySelector('span');
+    if (indicator) indicator.textContent = th.dataset.billingSort === billingSortKey
+      ? (billingSortAscending ? '↑' : '↓')
+      : '↕';
+  });
 
   $('billingBody').innerHTML = shown.length
     ? shown.map(r => {
@@ -717,7 +748,7 @@ function fieldsFor(kind, r = {}) {
     { id: 'paymentDate', label: 'Payment received', type: 'date', value: r.paymentDate || today() },
     { id: 'receivedAmount', label: 'Amount actually received', type: 'number', value: r.receivedAmount ?? '', step: '0.01' },
     { id: 'reference', label: 'Check / EFT # (optional)', type: 'text', value: r.reference || '' },
-    { id: 'description', label: 'Description (optional)', type: 'text', value: r.description || '' }
+    { id: 'description', label: 'Register description', type: 'text', value: r.description || '' }
   ];
 }
 
@@ -1000,6 +1031,19 @@ $('clearRegisterFilters').onclick = () => {
 };
 
 $('billingFilter').onchange = renderBilling;
+
+// Every data column in the Billing table is sortable; clicking again reverses it.
+document.querySelectorAll('[data-billing-sort]').forEach(th => {
+  th.addEventListener('click', () => {
+    const key = th.dataset.billingSort;
+    if (billingSortKey === key) billingSortAscending = !billingSortAscending;
+    else {
+      billingSortKey = key;
+      billingSortAscending = true;
+    }
+    renderBilling();
+  });
+});
 
 
 /* ==========================================================================
