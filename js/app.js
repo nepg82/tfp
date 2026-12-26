@@ -712,6 +712,17 @@ function previousDescriptions(kind) {
     .sort((a, b) => a.localeCompare(b));
 }
 
+// Return distinct payer/payee names from prior entries of the same ledger type.
+// Names that differ only by capitalization are listed once, using the latest spelling.
+function previousPayers(kind) {
+  const names = new Map();
+  records
+    .filter(r => r.type === kind && r.payer && r.payer.trim())
+    .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0))
+    .forEach(r => names.set(r.payer.trim().toLowerCase(), r.payer.trim()));
+  return [...names.values()].sort((a, b) => a.localeCompare(b));
+}
+
 function paymentTypeOptions(selected) {
   const current = selected || BILLING_PAYMENT_TYPES[0];
   const options = [...BILLING_PAYMENT_TYPES];
@@ -1463,18 +1474,15 @@ function showLastSync() {
 
 // Record a successful sync. `remoteSha` identifies the version of the GitHub file we
 // are now in step with, so the update check can tell when someone else changes it.
-// Return distinct payer/payee names from prior entries of the same ledger type.
-// Names that differ only by capitalization are listed once, using the latest spelling.
-function previousPayers(kind) {
-  const names = new Map();
-  records
-    .filter(r => r.type === kind && r.payer && r.payer.trim())
-    .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0))
-    .forEach(r => names.set(r.payer.trim().toLowerCase(), r.payer.trim()));
-  return [...names.values()].sort((a, b) => a.localeCompare(b));
+function markSynced(remoteSha) {
+  localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
+  if (remoteSha) localStorage.setItem(REMOTE_SHA_KEY, remoteSha);
+  if (remoteSha) latestRemoteSha = remoteSha;
+  showLastSync();
+  localStorage.removeItem(LOCAL_DIRTY_KEY);
+  updateSyncIndicators();
+  setUpdateNote('');
 }
-
-function paymentTypeOptions(selected) {
 
 // Upload: fetch the remote copy, merge it with local, save locally, then encrypt and upload
 async function push(retry = true) {
