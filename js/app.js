@@ -753,7 +753,7 @@ function fieldsFor(kind, r = {}) {
       { id: 'date', label: 'Date', type: 'date', value: r.date || today() },
       { id: 'amount', label: 'Amount', type: 'number', value: r.amount ?? '', step: '0.01' },
       { id: 'category', label: 'Category', type: 'select', options: categoryOptions(categories, r.category || '') },
-      { id: 'payer', label: 'Payee (optional)', type: 'text', value: r.payer || '' },
+      { id: 'payer', label: 'Payee (optional)', type: 'suggest', value: r.payer || '', suggestions: previousPayers('expense') },
       { id: 'reference', label: 'Reference # (optional)', type: 'text', value: r.reference || '' },
       { id: 'description', label: 'Description (optional)', type: 'suggest', value: r.description || '', suggestions: previousDescriptions('expense') }
     ];
@@ -768,7 +768,7 @@ function fieldsFor(kind, r = {}) {
   return [
     { id: 'serviceDate', label: 'Service date', type: 'date', value: r.serviceDate || today() },
     { id: 'billedAmount', label: 'Amount billed (charges)', type: 'number', value: r.billedAmount ?? '', step: '0.01' },
-    { id: 'payer', label: 'Insurance payer (optional)', type: 'text', value: r.payer || '' },
+    { id: 'payer', label: 'Insurance payer (optional)', type: 'suggest', value: r.payer || '', suggestions: previousPayers('billing') },
     { id: 'status', label: 'Status', type: 'select', options: statusOptions },
     { id: 'paymentDate', label: 'Payment received', type: 'date', value: r.paymentDate || today() },
     { id: 'receivedAmount', label: 'Amount actually received', type: 'number', value: r.receivedAmount ?? '', step: '0.01' },
@@ -1055,7 +1055,7 @@ $('clearRegisterFilters').onclick = () => {
   $('registerSort').value = 'date';
   registerAscending = false;
   $('registerDirection').textContent = 'Ascending ▲';
-  setPeriod('registerPeriod', 'thisMonth');
+  setPeriod('registerPeriod', 'all');
 };
 
 $('billingFilter').onchange = renderBilling;
@@ -1463,15 +1463,18 @@ function showLastSync() {
 
 // Record a successful sync. `remoteSha` identifies the version of the GitHub file we
 // are now in step with, so the update check can tell when someone else changes it.
-function markSynced(remoteSha) {
-  localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
-  if (remoteSha) localStorage.setItem(REMOTE_SHA_KEY, remoteSha);
-  if (remoteSha) latestRemoteSha = remoteSha;
-  showLastSync();
-  localStorage.removeItem(LOCAL_DIRTY_KEY);
-  updateSyncIndicators();
-  setUpdateNote('');
+// Return distinct payer/payee names from prior entries of the same ledger type.
+// Names that differ only by capitalization are listed once, using the latest spelling.
+function previousPayers(kind) {
+  const names = new Map();
+  records
+    .filter(r => r.type === kind && r.payer && r.payer.trim())
+    .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0))
+    .forEach(r => names.set(r.payer.trim().toLowerCase(), r.payer.trim()));
+  return [...names.values()].sort((a, b) => a.localeCompare(b));
 }
+
+function paymentTypeOptions(selected) {
 
 // Upload: fetch the remote copy, merge it with local, save locally, then encrypt and upload
 async function push(retry = true) {
@@ -1744,6 +1747,7 @@ document.querySelectorAll('.tab').forEach(tab => {
     document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
     tab.classList.add('active');
     $(tab.dataset.view + 'View').classList.add('active');
+    if (tab.dataset.view === 'register') setPeriod('registerPeriod', 'all');
   };
 });
 
@@ -2140,9 +2144,9 @@ function generatePDF(from, to) {
   records = await getAll();
   await migrateCategories();
 
-  // Both the Register and Statements start on the current month
+  // The Register starts on All Time; Statements start on the current month
   populatePeriodSelects();
-  setPeriod('registerPeriod', 'thisMonth');
+  setPeriod('registerPeriod', 'all');
   setPeriod('statementPeriod', 'thisMonth');
 
   showLastSync();

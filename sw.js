@@ -4,7 +4,7 @@
  * Bump CACHE_NAME whenever any cached file changes so users get the update.
  */
 
-const CACHE_NAME = 'tfp-ledger-v1.1.1';
+const CACHE_NAME = 'tfp-ledger-v1.1.2';
 
 const APP_SHELL = [
   './',
