@@ -4,7 +4,7 @@
  * Bump CACHE_NAME whenever any cached file changes so users get the update.
  */
 
-const CACHE_NAME = 'tfp-ledger-v1.1.3';
+const CACHE_NAME = 'tfp-ledger-v1.1.4';
 
 const APP_SHELL = [
   './',
@@ -31,7 +31,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(
         keys
-          .filter(key => key !== CACHE_NAME)
+          .filter(key => key.startsWith('tfp-ledger-') && key !== CACHE_NAME)
           .map(key => caches.delete(key))
       ))
       .then(() => self.clients.claim())
